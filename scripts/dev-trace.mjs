@@ -249,6 +249,7 @@ async function depth2() {
     const headers = {
       Accept: 'application/vnd.github+json',
       'User-Agent': 'trace-skill',
+      'X-GitHub-Api-Version': '2026-03-10',
     };
     if (GH_TOKEN) headers.Authorization = `Bearer ${GH_TOKEN}`;
     const search = await http(
