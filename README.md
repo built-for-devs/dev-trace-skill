@@ -1,3 +1,9 @@
+<h1 align="center">Dev Trace</h1>
+
+<p align="center">
+  Turn an email address into a cited public profile, with a confidence score and a source on every field.
+</p>
+
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
   <a href="#the-waterfall">Waterfall</a> ·
@@ -5,12 +11,6 @@
   <a href="#install-as-a-skill">Install as a skill</a> ·
   <a href="https://github.com/built-for-devs/dev-trace">Python CLI</a> ·
   <a href="LICENSE">MIT</a>
-</p>
-
-<h1 align="center">Dev Trace</h1>
-
-<p align="center">
-  Turn an email address into a cited public profile, with a confidence score and a source on every field.
 </p>
 
 ---
