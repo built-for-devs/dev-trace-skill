@@ -1,0 +1,39 @@
+name: Bug
+description: A lookup returned the wrong result, or a layer did something it should not.
+labels: [bug]
+body:
+  - type: input
+    id: layer
+    attributes:
+      label: Layer or option
+      description: For example "depth 3", "--deep", "bio", or "match_status".
+      placeholder: depth 4
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where you ran it
+      options: [Node CLI, Claude Code skill, Other agent, Other]
+    validations:
+      required: true
+  - type: input
+    id: node
+    attributes:
+      label: Node version
+      placeholder: "24.2.0"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Command and output
+      description: Remove the address you looked up, any profile data, and any key before you paste.
+    validations:
+      required: true
