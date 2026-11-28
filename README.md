@@ -1,159 +1,169 @@
-# Dev Trace
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#the-waterfall">Waterfall</a> ·
+  <a href="#spend">Spend</a> ·
+  <a href="#install-as-a-skill">Install as a skill</a> ·
+  <a href="https://github.com/built-for-devs/dev-trace">Python CLI</a> ·
+  <a href="LICENSE">MIT</a>
+</p>
 
-**Turn an email into an enriched, cited public profile—in one command.**
+<h1 align="center">Dev Trace</h1>
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
-[![Node](https://img.shields.io/badge/node-%E2%89%A518-green.svg)](https://nodejs.org)
-[![Built for Devs](https://img.shields.io/badge/Built%20for%20Devs-agent%20skill-ff5c00.svg)](https://builtfor.dev)
-
-A standalone [agent skill](https://docs.claude.com/en/docs/claude-code/skills) from [Built for Devs](https://builtfor.dev). Give it an email; it runs a deterministic **waterfall** of public sources—validate, surface, verify, GitHub, company enrichment, person enrichment, and a cited bio—and returns one structured profile with a confidence score and sources on every field.
-
-- **Works on day one with zero keys**, and gets richer as you add them.
-- **Costs nothing by default.** Paid providers are opt-in, so you spend only when a lead is worth it.
-- **Public data only.** Below its confidence threshold it returns *candidates*, never invents.
-- **Zero dependencies** (Node 18+). Runs the same way every time.
-
-This is the Node skill and CLI. For the separate Python CLI, see [dev-trace](https://github.com/built-for-devs/dev-trace); it has different flags and a different JSON format.
+<p align="center">
+  Turn an email address into a cited public profile, with a confidence score and a source on every field.
+</p>
 
 ---
 
-## Quickstart
+Dev Trace is a Node command-line tool and an agent skill. Give it an email address and it runs a fixed sequence of public-source lookups, called a waterfall: validate the address, check Gravatar and the company's homepage, find the GitHub account, verify the address with Hunter, and then add company and person detail from paid providers if you have keys for them. It returns one JSON profile. Each field records its value, its confidence, and the sources that produced it.
 
-```bash
-git clone https://github.com/built-for-devs/dev-trace-skill
-cd dev-trace-skill
+It is for people doing prospect or signup research who have an address and want to know who it belongs to, from public sources only. It is a separate implementation from the [Python CLI, dev-trace](https://github.com/built-for-devs/dev-trace). The two differ in flags, layers, cost behavior and JSON shape. See [How it differs from dev-trace](#how-it-differs-from-dev-trace).
 
-# Free layers only, no keys, no cost:
-node scripts/dev-trace.mjs someone@example.com --pretty
-```
+A few rules hold for every run:
 
-That validates the address and checks free sources. Use an address you are authorized to look up; `example.com` is a placeholder. For a no-charge run, keep `HUNTER_API_KEY`, `TABSTACK_API_KEY`, and `SIXTYFOUR_API_KEY` out of the process environment and both `.env` locations. Optional keys can be inherited even on a fresh checkout.
+- **Free without keys.** Validation, Gravatar, the homepage check and GitHub run with no keys. Each paid provider runs only when its key is set.
+- **The deepest layer needs acceptance.** SixtyFour runs only with `--deep`, a SixtyFour key, an acceptance (see [Acceptance](#acceptance-for-sixtyfour)), and an address whose domain has an MX record.
+- **Labelled matches.** `match_status` is `verified`, `probable` or `unverified_candidates`. Check `sources` and `conflict` before you rely on a field.
+- **No invented fields.** A field appears only when a source returns it.
 
-## Example
+## Quick start
 
-```bash
-node scripts/dev-trace.mjs jordan@acme.dev --pretty
-```
+1. Install Node 18 or newer. The engine uses only Node built-ins. It was checked on Node 18.20.8 and 24.2.0.
 
-```jsonc
+2. Clone the repository. There is nothing to install.
+
+   ```bash
+   git clone https://github.com/built-for-devs/dev-trace-skill
+   cd dev-trace-skill
+   ```
+
+3. Run a lookup. This example uses a domain that does not exist, so no source matches and no key is used:
+
+   ```bash
+   node scripts/dev-trace.mjs no-such-person@example.invalid --pretty
+   ```
+
+   To look up a real address, use one you are authorized to look up. The free layers will query Gravatar and GitHub about it.
+
+4. Optional: add keys. See [Keys](#keys).
+
+The run above returns (trimmed):
+
+```json
 {
-  "meta": { "email": "jordan@acme.dev", "depths_run": [0,1,2,3,4,5], "match_status": "verified", "sixtyfour_confidence": 9 },
-  "profile": {
-    "name":             { "value": "Jordan Lee",                        "confidence": 0.90, "sources": ["hunter","sixtyfour"] },
-    "role":             { "value": "Head of Platform",                  "confidence": 0.90, "sources": ["hunter"] },
-    "seniority":        { "value": "executive",                         "confidence": 0.85, "sources": ["hunter"] },
-    "location":         { "value": "Austin, Texas, United States",      "confidence": 0.90, "sources": ["sixtyfour"] },
-    "avatar":           { "value": "https://gravatar.com/avatar/...",   "confidence": 0.80, "sources": ["gravatar"] },
-    "bio":              { "value": "Jordan Lee leads platform engineering at Acme ... [1][2]", "confidence": 0.85, "sources": ["tabstack-research"] },
-    "company_name":     { "value": "Acme",                              "confidence": 0.90, "sources": ["tabstack","hunter"] },
-    "company_industry": { "value": "Developer tools",                   "confidence": 0.85, "sources": ["tabstack"] },
-    "company_domain":   { "value": "acme.dev",                          "confidence": 0.90, "sources": ["domain"] },
-    "website":          { "value": "https://acme.dev",                  "confidence": 0.81, "sources": ["sixtyfour"] },
-    "phone":            { "value": "+1 512 555 0143",                   "confidence": 0.90, "sources": ["sixtyfour"] },
-    "social_linkedin":  { "value": "https://linkedin.com/in/jordanlee", "confidence": 0.90, "sources": ["hunter"] },
-    "social_github":    { "value": "https://github.com/jordanlee",      "confidence": 0.90, "sources": ["sixtyfour"] }
-    // ...and more, depending on which layers ran
-  }
+  "meta": {
+    "email": "no-such-person@example.invalid",
+    "depths_run": [0, 1, 2],
+    "match_status": "unverified_candidates",
+    "errors": ["domain: fetch failed"],
+    "generated_at": "2026-11-28T22:49:58.480Z",
+    "validation": { "syntax": true, "mx": false, "disposable": false }
+  },
+  "profile": {}
 }
 ```
 
-Every field carries its own `confidence`, the `sources` that produced it, and a `conflict` marker when providers disagree—so you always know how much to trust each value.
+## The profile
 
-## Fields it can populate
+Every field has the same shape:
 
-What you get back depends on which layers run, but the waterfall can fill a wide profile:
+```json
+{ "value": "...", "confidence": 0.85, "sources": ["github"], "conflict": null }
+```
 
-- **Identity**—`name`, `role`, `seniority`, `location`, `avatar`, `bio`
-- **Company**—`company_name`, `company_description`, `company_industry`, `company_size`, `company_location`, `company_domain`
-- **Social**—`social_linkedin`, `social_twitter`, `social_github`, any Gravatar-linked accounts, plus `company_social_*`
-- **Contact**—`email_found`, `phone`, `website`
-- **GitHub**—`github_login`, `github_public_repos`, `github_followers`
+- `confidence` is 0 to 1. When a second source returns the same value, the field keeps the higher confidence and adds the source.
+- When a source returns a different value, the more confident value is kept as `value`. The other value is kept in `conflict`, with its sources. Only the first competing value is kept.
+- `sources` lists the providers that returned the value, as strings.
+- `conflict` is `null`, or an object with the competing `value` and its `sources`.
 
-Fields only appear when a source actually returns them (public data only), and each is wrapped with `value` / `confidence` / `sources` / `conflict`.
+Several layers can set the same field. The merge rules above decide which value stays.
 
-## What it costs
+Which fields appear depends on which layers ran:
 
-Dev Trace is built so you get a genuinely useful profile **for free**, and every paid provider is **opt-in**.
+| Field | Set by |
+|---|---|
+| `name`, `location`, `avatar`, `social_<service>` | Gravatar (depth 1). Name and location also from GitHub, Hunter and SixtyFour. |
+| `company_name`, `company_description`, `company_domain` | Homepage check (depth 1, company domains only). Also from GitHub, Tabstack, Hunter and SixtyFour. |
+| `github_login`, `social_github`, `bio`, `website`, `github_public_repos`, `github_followers` | GitHub (depth 2) |
+| `company_industry`, `company_size`, `company_location`, `company_social_<host>` | Tabstack (depth 3, company domains only) |
+| `role`, `seniority`, `social_linkedin`, `social_twitter` | Hunter person enrichment (depth 4) |
+| `bio` (cited, with `meta.bio_sources`) | Tabstack research |
+| `phone`, `email_found` | SixtyFour (depth 5, with `--deep`) |
 
-| Tier | Provider | What you get |
-|---|---|---|
-| 🟢 **Free, no account** | built-in | Email validation (syntax/MX/disposable), Gravatar + domain surface, **GitHub** identity |
-| 🟢 **Free key, optional** | GitHub token | Higher GitHub rate limits (`GITHUB_TOKEN` is free to generate) |
-| 🟢 **Free account, goes far** | **Tabstack** | Company/web enrichment **and** a cited, multi-source `/research` bio |
-| 🟡 **Metered, free tier then paid** | **Hunter** | Email verification + person enrichment (LinkedIn, role, seniority) |
-| 🔴 **Premium, real $$$$** | **SixtyFour** | Deepest person + LinkedIn dive. **~$4.80/pull** (≈20 credits at `medium`, $0.24/credit), ~5/month on the entry plan. The break-glass layer, opt-in via `--deep`. |
-
-Run the whole free path and never spend a cent. The metered and premium layers are there for when you want the depth and choose to make the spend.
+Gravatar sets one `social_<service>` field for each account on the profile. Tabstack sets `company_social_<host>` for each company link it returns. Google redirect links are dropped.
 
 ## The waterfall
 
-| Depth | Layer | Source | Key | Runs |
+Layers run in the order below and merge into one profile. A layer that cannot run is recorded in `meta` and the run continues.
+
+| Depth | Layer | Source | Key | Runs by default |
 |---|---|---|---|---|
-| 0 | validate | syntax + MX + disposable | none | always, free |
-| 1 | surface | Gravatar + domain scrape | none | always, free |
-| 1 | verify | Hunter email verification | `HUNTER_API_KEY` | if key |
-| 2 | profile | GitHub identity + basics | `GITHUB_TOKEN` optional | always, free |
-| 3 | enriched | Tabstack web/company | `TABSTACK_API_KEY` | if key |
-| 4 | deep | Hunter person enrichment | `HUNTER_API_KEY` | if key |
-| 5 | deepest | SixtyFour people-intelligence | `SIXTYFOUR_API_KEY` | only with `--deep` |
-| bio | synthesis | Tabstack `/research` (cited) | `TABSTACK_API_KEY` | when a name is resolved |
+| 0 | validate | Syntax, MX lookup, disposable-domain list | none | yes |
+| 1 | surface | Gravatar; homepage title and description for company domains | none | yes |
+| 1 | verify | Hunter email verifier | `HUNTER_API_KEY` | yes, if key is set |
+| 2 | profile | GitHub: email search, public profile, languages, repository count | none (`GITHUB_TOKEN` raises rate limits) | yes |
+| 3 | enriched | Tabstack company extract (`/v1/extract/json`) | `TABSTACK_API_KEY` | yes, if key is set, for company domains |
+| 4 | person | Hunter person enrichment (`/v2/people/find`) | `HUNTER_API_KEY` | yes, if key is set |
+| 5 | deep | SixtyFour people intelligence | `SIXTYFOUR_API_KEY` | only with `--deep` (see [Acceptance](#acceptance-for-sixtyfour)) |
+| bio | synthesis | Tabstack research (`/v1/research`), cited | `TABSTACK_API_KEY` | yes, if key is set and a name was found, unless `--no-bio` |
 
-Layers run in order and merge into one profile. A layer whose key is absent is skipped; a layer that errors is recorded in `meta` and never aborts the rest.
+`--max-depth N` sets the ceiling for depths 0 to 4. The default is 4. It does not limit the bio step or depth 5. `DEV_TRACE_MAX_DEPTH` sets the same ceiling from the environment, and the flag overrides it.
 
-## Get your keys
+Depth 1's homepage check and depth 3 (Tabstack company extract) do not run for free-mail domains. The bio step has no domain check. It runs for a free-mail address too, as long as a name was found. A name can come from Gravatar, GitHub, Hunter or SixtyFour.
 
-Every key is optional. Add only the ones you want, then drop them into `.env`.
+## Spend
 
-| Provider | Where to get a key | Unlocks | Tier |
-|---|---|---|---|
-| **GitHub** | [github.com/settings/tokens](https://github.com/settings/tokens?utm_source=dev-trace-skill&utm_medium=github&utm_campaign=skill) | Higher GitHub rate limits | Free |
-| **Tabstack** | [tabstack.ai](https://tabstack.ai/?utm_source=dev-trace-skill&utm_medium=github&utm_campaign=skill) | Company enrichment + cited `/research` bio | Free account, generous |
-| **Hunter** | [hunter.io/api-keys](https://hunter.io/api-keys?utm_source=dev-trace-skill&utm_medium=github&utm_campaign=skill) | Email verification + person enrichment | Metered |
-| **SixtyFour** | [sixtyfour.ai](https://sixtyfour.ai/?utm_source=dev-trace-skill&utm_medium=github&utm_campaign=skill) | Deepest person + LinkedIn (`--deep`) | Premium |
+Free layers make requests to Gravatar, GitHub and DNS. The paid providers are Hunter, Tabstack and SixtyFour. Credit costs below are the vendors' published figures, checked 2026-11-28. Dollar amounts depend on your plan, so check the vendor page before you budget.
+
+| Call | Runs when | Published cost |
+|---|---|---|
+| Hunter email verifier | `HUNTER_API_KEY` set, depth 1 or higher | 0.5 credit per call |
+| Hunter people find | `HUNTER_API_KEY` set, depth 4 (default ceiling) | 0.2 credit per call |
+| Tabstack company extract | `TABSTACK_API_KEY` set, depth 3 (default ceiling), company domain | 50 credits per call (Extract JSON) |
+| Tabstack bio research | `TABSTACK_API_KEY` set, a name found, not `--no-bio` | 250 credits (`fast`), 350 (`balanced`). Tabstack's published table does not list `deep` or `max`. |
+| SixtyFour people intelligence | `--deep`, `SIXTYFOUR_API_KEY`, acceptance, MX record | Per row, by tier: `low` 1 credit (the default), `medium` 20, `high` 40 |
+
+Tabstack notes that Research may run a variable number of actions per task. A bio can therefore cost more than the listed figure. SixtyFour deducts credits as paid work completes.
+
+For one default run with all three keys, a corporate address and a name found upstream, the published per-call costs add up to 300.7 credits: 0.5 for verification, 0.2 for person enrichment, 50 for the company extract and 250 for a `fast` bio. A `--deep` pull is extra.
+
+Plans: Hunter's free plan includes 50 credits a month. Tabstack gives new accounts 10,000 free credits.
+
+To run with no vendor spend, leave `HUNTER_API_KEY`, `TABSTACK_API_KEY` and `SIXTYFOUR_API_KEY` unset in the environment and in both `.env` locations. A depth ceiling alone is not a spending cap. Hunter runs at depth 1, and the bio step and `--deep` are gated separately.
+
+## Acceptance for SixtyFour
+
+`--deep` runs the SixtyFour layer only when all of these hold:
+
+1. `--deep` is on the command line.
+2. `SIXTYFOUR_API_KEY` is set.
+3. Either `DEV_TRACE_ALLOW_DEEP` is set to `1`, `true`, `yes` or `on` (in any case), or the run is interactive and the person confirms the prompt with `y` or `yes`. The prompt only appears when stdin and stderr are both terminals.
+4. The domain is not on the disposable list, and it has an MX record.
+
+If the key is set but acceptance is missing, or the address fails the domain check, no SixtyFour request is made. The reason is recorded in `meta.errors`.
+
+Once the request is made, the engine submits a people-intelligence job and polls its status every 10 seconds, for up to 12 minutes. The job receives the address and any name, title, company, location and LinkedIn URL already found. The `--tier` flag sets the research depth.
+
+`--max-depth` does not block depth 5. Setting `--max-depth 0` with `--deep` still runs SixtyFour if the conditions above hold. Without a SixtyFour key, `--deep` does nothing and records nothing.
+
+## Keys
+
+Every key is optional. Set only the ones you have. The engine reads a `.env` file from the skill root or from `scripts/`, or it reads the environment. `.env` is gitignored.
 
 ```bash
-cp .env.example .env
-# add the keys you have; the engine reads .env from the skill root or scripts/
+cp .env.example .env    # then add the keys you have
 ```
 
-`.env` is gitignored—keys are never committed.
+| Variable | Unlocks |
+|---|---|
+| `GITHUB_TOKEN` | Higher GitHub rate limit (60 requests an hour without a token, 5,000 with one). Also enables the contribution count. |
+| `HUNTER_API_KEY` | Depth 1 verification and depth 4 person enrichment |
+| `TABSTACK_API_KEY` | Depth 3 company extract and the cited bio |
+| `SIXTYFOUR_API_KEY` | Depth 5, with `--deep` and acceptance |
+| `DEV_TRACE_ALLOW_DEEP` | Standing acceptance for depth 5. See [Acceptance](#acceptance-for-sixtyfour). |
+| `DEV_TRACE_MAX_DEPTH` | Default ceiling for depths 0 to 4 |
 
-## Install as a skill
-
-Dev Trace is a self-contained skill folder. To use it inside an agent, clone it into the directory that agent loads skills from:
-
-```bash
-git clone https://github.com/built-for-devs/dev-trace-skill ~/.claude/skills/dev-trace
-```
-
-For Claude Code that's `~/.claude/skills/` (global) or a project's `.claude/skills/`. The agent reads `SKILL.md` and invokes the engine for you. Not using a skills-aware agent? Run the engine directly, as in [Quickstart](#quickstart).
-
-Or install it through the Claude Code plugin marketplace:
-
-```bash
-/plugin marketplace add built-for-devs/dev-trace-skill
-/plugin install dev-trace@built-for-devs
-```
-
-## Using with other agents
-
-The engine is a plain Node CLI, so any agent or script that can run a shell command can use Dev Trace—Codex, Cursor, Gemini CLI, OpenClaw, or your own automation.
-
-- **Claude Code** reads [`SKILL.md`](./SKILL.md).
-- **Codex** and any [AGENTS.md](https://agents.md)-aware tool read [`AGENTS.md`](./AGENTS.md).
-- **Gemini CLI / Cursor / others**: run the engine directly, or copy the usage and cost policy from `AGENTS.md` into your `GEMINI.md` or Cursor rules.
-
-Both instruction files describe the same engine and the same cost policy, so behavior is identical no matter which agent drives it.
-
-## Headless / autonomous agents
-
-Dev Trace runs cleanly in any headless context (cloud agents, CI, cron) with no code changes:
-
-- **Keys come from the environment**—set `HUNTER_API_KEY`, `TABSTACK_API_KEY`, etc. however your platform injects secrets. No `.env` file required.
-- **Non-interactive without a terminal**—JSON goes to stdout unless you pass `--json <path>`; provider failures are reported in `meta`.
-- **SixtyFour cannot spend without acceptance**—the expensive `--deep` layer refuses to run unless a human has accepted the cost: `DEV_TRACE_ALLOW_DEEP=1` in the environment (standing acceptance set by the operator) or an interactive confirmation. An autonomous agent that passes `--deep` without that opt-in gets a skipped layer logged in `meta.errors` and zero SixtyFour spend.
-- **`DEV_TRACE_MAX_DEPTH=N`** caps the default numbered depths 0–4 (`--max-depth` overrides it). It isn't a spending cap: Hunter verification is at depth 1, the Tabstack bio runs separately when enabled, and `--deep` requests depth 5 independently.
-- **Runtime:** needs Node 18+ available in your container/runtime.
+Get keys from [github.com/settings/tokens](https://github.com/settings/tokens?utm_source=dev-trace-skill&utm_medium=github&utm_campaign=skill), [hunter.io/api-keys](https://hunter.io/api-keys?utm_source=dev-trace-skill&utm_medium=github&utm_campaign=skill), [tabstack.ai](https://tabstack.ai/?utm_source=dev-trace-skill&utm_medium=github&utm_campaign=skill) and [sixtyfour.ai](https://sixtyfour.ai/?utm_source=dev-trace-skill&utm_medium=github&utm_campaign=skill).
 
 ## Usage
 
@@ -161,46 +171,125 @@ Dev Trace runs cleanly in any headless context (cloud agents, CI, cron) with no 
 node scripts/dev-trace.mjs <email> [options]
 ```
 
-| Flag | Effect |
+| Option | Effect |
 |---|---|
-| `--pretty` | Human-readable JSON |
-| `--json <path>` | Write JSON to a file instead of stdout |
-| `--max-depth N` | Run numbered depths 0–N (0–4); doesn't cap the separate bio or opt-in depth 5 |
-| `--deep` | Add SixtyFour (depth 5). Expensive, rate-limited, opt-in |
-| `--tier low\|medium\|high` | SixtyFour research depth (default `low`) |
-| `--no-bio` | Skip the Tabstack `/research` bio |
-| `--bio-mode fast\|balanced\|deep\|max` | Bio research depth (default `fast`) |
+| `--pretty` | Indent the JSON |
+| `--json <path>` | Write the JSON to a file and print a confirmation to stderr |
+| `--max-depth N` | Ceiling for depths 0 to 4. Default 4, or `DEV_TRACE_MAX_DEPTH` if set. |
+| `--deep` | Run depth 5 (SixtyFour), subject to [Acceptance](#acceptance-for-sixtyfour) |
+| `--tier low\|medium\|high` | SixtyFour research tier. Default `low`. |
+| `--no-bio` | Skip the Tabstack research bio |
+| `--bio-mode fast\|balanced\|deep\|max` | Tabstack research mode for the bio. Default `fast`. |
 
 ## Output
 
-```json
-{
-  "meta": {
-    "email": "someone@example.com",
-    "depths_run": [0, 1, 2, 3],
-    "match_status": "verified | probable | unverified_candidates",
-    "generated_at": "<ISO-8601>"
-  },
-  "profile": {
-    "<field>": { "value": "...", "confidence": 0.0, "sources": ["..."], "conflict": null }
-  }
-}
+`meta` describes the run. `profile` holds the fields.
+
+- `depths_run` lists the numbered depths that ran. A depth can run and still find nothing.
+- `match_status`:
+  - `verified` when Hunter reports the address as valid or deliverable. This is a mailbox check. The engine sets the identity flag from the same Hunter result, so a deliverable address reads `verified` even when no GitHub, Gravatar or person match was found. Check `profile` before you rely on it.
+  - `probable` when an identity was found from Gravatar, GitHub, Hunter person enrichment or SixtyFour, and Hunter did not confirm the address.
+  - `unverified_candidates` otherwise.
+- `verification` holds Hunter's status, result and score when Hunter responds.
+- `errors` and `rate_limited` appear only when something failed. A failed layer never stops the run.
+- `bio_sources` lists the URLs the Tabstack bio cites.
+- `generated_at` is the run's timestamp.
+
+Treat an unverified match as a candidate, not a confirmed identity. The output contains the address you looked up. Keep it private.
+
+## Privacy
+
+- **Gravatar** receives the SHA-256 hash of the lowercased address in the URL.
+- **GitHub** receives the address in an email search. The engine takes the first public account it returns for that search.
+- **Hunter** receives the address for verification and for person enrichment.
+- **Tabstack** receives the company's domain as an `https://` URL for the extract. The bio request includes the address in its text, as well as the name, company and role it has found.
+- **SixtyFour** receives the address and any name, title, company, location and LinkedIn URL already found. Only run it on addresses you are allowed to send to that vendor.
+
+## Install as a skill
+
+Dev Trace is a self-contained skill folder. Clone it into the directory your agent loads skills from:
+
+```bash
+git clone https://github.com/built-for-devs/dev-trace-skill ~/.claude/skills/dev-trace
 ```
 
-- `match_status`: `verified` (confirmed + deliverable), `probable` (found, unconfirmed), `unverified_candidates` (below threshold).
-- Failed or rate-limited layers are recorded in `meta.errors` / `meta.rate_limited`.
-- Review `sources` and `conflict` before relying on a value. Treat unverified matches as candidates, not confirmed identities. Keep output private; it contains the input address.
+For Claude Code that is `~/.claude/skills/` for every project, or `.claude/skills/` for one project. The agent reads `SKILL.md` and runs the engine.
 
-## Principles
+Or install it from the Claude Code plugin marketplace:
 
-- **Public data only.** No invented profiles. Below the confidence threshold, candidates are returned, not asserted.
-- **Deterministic.** Fixed layer order and flags; output varies only with live source data and which keys are present. `meta.depths_run` always explains what ran.
-- **Transparent cost.** Free by default; paid layers are opt-in and labeled.
+```bash
+/plugin marketplace add built-for-devs/dev-trace-skill
+/plugin install dev-trace@built-for-devs
+```
+
+The plugin manifest validates with `claude plugin validate .`, which finds the `dev-trace:dev-trace` skill.
+
+## Using with other agents
+
+Any agent that can run a shell command can run the engine. Claude Code reads `SKILL.md`. Agents that read `AGENTS.md` should use that file. It has the same cost policy and usage notes for agents other than Claude Code.
+
+## Headless and autonomous use
+
+The engine needs no `.env` file when keys come from the environment. Set the keys however your platform injects secrets.
+
+- **SixtyFour needs acceptance.** Without `DEV_TRACE_ALLOW_DEEP` or an interactive confirmation, `--deep` is refused and the refusal is recorded in `meta.errors`. Setting `DEV_TRACE_ALLOW_DEEP=1` in an environment accepts the SixtyFour cost for every run in that environment.
+- **Cap the default depth.** `DEV_TRACE_MAX_DEPTH=2` stops the numbered layers at depth 2, so Tabstack company extract and Hunter person enrichment do not run. Hunter verification still runs at depth 1 when its key is set. The Tabstack bio is not limited by this setting, so use `--no-bio` or unset `TABSTACK_API_KEY` to stop it.
+- **Output** goes to stdout unless you pass `--json <path>`. Provider failures appear in `meta`.
+- **Runtime** needs Node 18 or newer.
+
+## How it differs from dev-trace
+
+Both tools implement the same waterfall idea. They are maintained separately, and a fix in one does not reach the other.
+
+| | [dev-trace](https://github.com/built-for-devs/dev-trace) (Python) | dev-trace-skill (this repo) |
+|---|---|---|
+| Runtime | Python 3.10 or newer. Needs `requests`. `python-dotenv` loads `.env`, and `dnspython` enables MX checks; both are optional at runtime. | Node 18 or newer. No dependencies. |
+| Invocation | `python3 trace.py <email>` | `node scripts/dev-trace.mjs <email>`, or a Claude Code skill |
+| Hunter person enrichment | Not implemented | Depth 4 |
+| Tabstack bio (`/research`) | Not implemented | Runs when a name is found, unless `--no-bio` |
+| SixtyFour | Depth 4. Runs on every default run with a key. No flag, prompt or MX check. | Depth 5. Runs only with `--deep`, plus acceptance and an MX record. |
+| Gravatar lookup | MD5 of the address | SHA-256 of the address |
+| Ceiling variable | None | `DEV_TRACE_MAX_DEPTH` |
+| Output | Field envelope with `conflicts` as a list. `meta.depths` is a map. | Field envelope with `conflict` as one object or `null`. `meta.depths_run` is a list. Sources are strings. |
+| Writes files | No | Yes, with `--json <path>` |
+
+If you need one behavior, check the table before you assume the other tool does the same thing.
+
+## Vendor status
+
+The Hunter request shapes match Hunter's published API. The Tabstack and SixtyFour request shapes have not been run against a live key. Tabstack's documentation lists `/extract/json` and `/research`, which the engine uses, but the `/v1` base path is not confirmed. SixtyFour's documentation shows `POST /v1/people/intelligence` with an `x-api-key` header and a `wait_seconds` field. This engine instead submits to `/people-intelligence-async` and polls `/job-status/<id>`. That path was not confirmed against SixtyFour's reference, so check it before you rely on depth 5 output.
+
+## Development
+
+There is no install step, no dependency and no test suite. Before you change the engine, check its syntax and run a no-key lookup:
+
+```bash
+node --check scripts/dev-trace.mjs
+node scripts/dev-trace.mjs no-such-person@example.invalid --pretty
+```
+
+Layout:
+
+```
+scripts/dev-trace.mjs          the engine: waterfall, merge rules, paid layers
+scripts/disposable-domains.txt disposable-address domains (depth 0)
+scripts/free-providers.txt     free-mail domains (skipped for company lookups)
+SKILL.md                       skill description for Claude Code
+AGENTS.md                      instructions for other agents
+.env.example                   key template (values empty)
+.claude-plugin/                plugin and marketplace manifests
+```
 
 ## Contributing
 
-Issues and PRs welcome. Keep the engine dependency-free (Node built-ins only) and every new layer key-gated and cost-labeled.
+Read [CONTRIBUTING.md](CONTRIBUTING.md). Keep the engine dependency-free: Node built-ins only. Every new layer needs a key gate and a cost label in the README and in `AGENTS.md`.
 
----
+## Security
 
-MIT © [Built for Devs](https://builtfor.dev). Hunter, Tabstack, SixtyFour, and GitHub are independent services—bring your own keys and accounts.
+Report security issues privately. See [SECURITY.md](SECURITY.md).
+
+## License
+
+MIT. See [LICENSE](LICENSE).
+
+Hunter, Tabstack, SixtyFour and GitHub are independent services. Bring your own keys and accounts.
