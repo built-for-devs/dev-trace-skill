@@ -20,13 +20,13 @@ Optional, read from `.env` (skill root or `scripts/`). The free layers (validate
 
 ## Cost & usage policy
 
-Free layers always run: validate, surface (Gravatar/domain), GitHub. The rest cost credits on the provider's account:
+Validate, surface (Gravatar/domain), and GitHub run without keys when the depth ceiling allows them. These optional providers can use credits:
 
 - `HUNTER_API_KEY`—verify (0.5 cr) + person enrichment (0.2 cr).
 - `TABSTACK_API_KEY`—company enrichment + the cited `/research` bio.
 - `SIXTYFOUR_API_KEY`—depth 5, only with `--deep`.
 
-Policy: default to the free + cheap layers. `--max-depth 2` stays entirely free.
+Policy: default to the free + cheap layers. For a no-charge run, leave `HUNTER_API_KEY`, `TABSTACK_API_KEY`, and `SIXTYFOUR_API_KEY` unset in the environment and in both `.env` locations. A depth ceiling alone is not a spending cap: Hunter verification runs at depth 1, and the bio and `--deep` are gated separately.
 
 **SixtyFour (`--deep`) is expensive and rate-limited** (~$4.80 per `medium` pull, ~5/month on the entry plan). Never run `--deep` to "be thorough"—only on a genuinely high-value target, only after cheaper layers came up short, and **confirm with the user before spending a pull**. Default `--tier low`; don't raise the tier or `--bio-mode` unprompted.
 

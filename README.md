@@ -13,6 +13,8 @@ A standalone [agent skill](https://docs.claude.com/en/docs/claude-code/skills) f
 - **Public data only.** Below its confidence threshold it returns *candidates*, never invents.
 - **Zero dependencies** (Node 18+). Runs the same way every time.
 
+This is the Node skill and CLI. For the separate Python CLI, see [dev-trace](https://github.com/built-for-devs/dev-trace); it has different flags and a different JSON format.
+
 ---
 
 ## Quickstart
@@ -25,7 +27,7 @@ cd dev-trace-skill
 node scripts/dev-trace.mjs someone@example.com --pretty
 ```
 
-That already validates the address and pulls Gravatar, domain, and GitHub identity. Add keys (below) to unlock company data, verification, person enrichment, and a cited bio.
+That validates the address and checks free sources. Use an address you are authorized to look up; `example.com` is a placeholder. For a no-charge run, keep `HUNTER_API_KEY`, `TABSTACK_API_KEY`, and `SIXTYFOUR_API_KEY` out of the process environment and both `.env` locations. Optional keys can be inherited even on a fresh checkout.
 
 ## Example
 
@@ -148,9 +150,9 @@ Both instruction files describe the same engine and the same cost policy, so beh
 Dev Trace runs cleanly in any headless context (cloud agents, CI, cron) with no code changes:
 
 - **Keys come from the environment**—set `HUNTER_API_KEY`, `TABSTACK_API_KEY`, etc. however your platform injects secrets. No `.env` file required.
-- **Non-interactive**—no prompts; JSON to stdout, failed layers captured in `meta` so a run never crashes the task.
+- **Non-interactive without a terminal**—JSON goes to stdout unless you pass `--json <path>`; provider failures are reported in `meta`.
 - **SixtyFour cannot spend without acceptance**—the expensive `--deep` layer refuses to run unless a human has accepted the cost: `DEV_TRACE_ALLOW_DEEP=1` in the environment (standing acceptance set by the operator) or an interactive confirmation. An autonomous agent that passes `--deep` without that opt-in gets a skipped layer logged in `meta.errors` and zero SixtyFour spend.
-- **`DEV_TRACE_MAX_DEPTH=N`** caps the default depth (the `--max-depth` flag still overrides per call), e.g. `DEV_TRACE_MAX_DEPTH=2` keeps an agent on the free layers.
+- **`DEV_TRACE_MAX_DEPTH=N`** caps the default numbered depths 0–4 (`--max-depth` overrides it). It isn't a spending cap: Hunter verification is at depth 1, the Tabstack bio runs separately when enabled, and `--deep` requests depth 5 independently.
 - **Runtime:** needs Node 18+ available in your container/runtime.
 
 ## Usage
@@ -162,8 +164,8 @@ node scripts/dev-trace.mjs <email> [options]
 | Flag | Effect |
 |---|---|
 | `--pretty` | Human-readable JSON |
-| `--json <path>` | Write raw JSON to a file |
-| `--max-depth N` | Stop after depth N (0–4). `--max-depth 2` keeps it entirely free |
+| `--json <path>` | Write JSON to a file instead of stdout |
+| `--max-depth N` | Run numbered depths 0–N (0–4); doesn't cap the separate bio or opt-in depth 5 |
 | `--deep` | Add SixtyFour (depth 5). Expensive, rate-limited, opt-in |
 | `--tier low\|medium\|high` | SixtyFour research depth (default `low`) |
 | `--no-bio` | Skip the Tabstack `/research` bio |
@@ -187,6 +189,7 @@ node scripts/dev-trace.mjs <email> [options]
 
 - `match_status`: `verified` (confirmed + deliverable), `probable` (found, unconfirmed), `unverified_candidates` (below threshold).
 - Failed or rate-limited layers are recorded in `meta.errors` / `meta.rate_limited`.
+- Review `sources` and `conflict` before relying on a value. Treat unverified matches as candidates, not confirmed identities. Keep output private; it contains the input address.
 
 ## Principles
 
