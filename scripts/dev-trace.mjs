@@ -179,7 +179,7 @@ async function depth0() {
 async function depth1Surface() {
   // Gravatar
   try {
-    const hash = createHash('md5').update(email.trim().toLowerCase()).digest('hex');
+    const hash = createHash('sha256').update(email.trim().toLowerCase()).digest('hex');
     const res = await http(`https://www.gravatar.com/${hash}.json`, {
       headers: { 'User-Agent': 'trace-skill' },
     });
