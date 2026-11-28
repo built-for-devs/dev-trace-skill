@@ -60,7 +60,7 @@ Per-layer detail:
 | bio (Tabstack `/research`) | Tabstack credits (`fast` cheapest) | if a name was resolved |
 | 5 SixtyFour | expensive—see below | only with `--deep` |
 
-Policy: default to free + cheap layers. For a quick free lookup, `--max-depth 2` runs only the no-cost layers.
+Policy: default to free + cheap layers. For a no-charge run, leave `HUNTER_API_KEY`, `TABSTACK_API_KEY`, and `SIXTYFOUR_API_KEY` unset in the environment and in both `.env` locations. A depth ceiling alone is not a spending cap: Hunter verification runs at depth 1, and the bio and `--deep` are gated separately.
 
 **SixtyFour (`--deep`) is expensive and rate-limited.** Exact cost depends on your SixtyFour plan; on the entry plan (~100 credits/month, $0.24/credit) a `medium` people-intelligence pull measured ~20 credits (~$4.80, ~2.5 min), i.e. roughly 5 pulls/month. Treat every `--deep` run as a scarce resource:
 - Never run `--deep` to "be thorough." Only on a genuinely high-value target.
