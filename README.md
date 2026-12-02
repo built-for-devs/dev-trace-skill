@@ -47,7 +47,7 @@ A few rules hold for every run:
 
 4. Optional: add keys. See [Keys](#keys).
 
-The run above returns (trimmed):
+With no provider keys configured, the run above returns output like this (trimmed). It does not request `--deep`, so depth 5 and `sixtyfour_confidence` are absent:
 
 ```json
 {
@@ -94,14 +94,14 @@ Gravatar sets one `social_<service>` field for each account on the profile. Tabs
 
 ## The waterfall
 
-Layers run in the order below and merge into one profile. A layer that cannot run is recorded in `meta` and the run continues.
+Layers run in the order below and merge into one profile. Depths that the ceiling excludes and optional layers without a key may be absent from `meta`.
 
 | Depth | Layer | Source | Key | Runs by default |
 |---|---|---|---|---|
 | 0 | validate | Syntax, MX lookup, disposable-domain list | none | yes |
-| 1 | surface | Gravatar; homepage title and description for company domains | none | yes |
+| 1 | surface | Gravatar; homepage title and description for company domains | none | yes, if the ceiling is at least 1 |
 | 1 | verify | Hunter email verifier | `HUNTER_API_KEY` | yes, if key is set |
-| 2 | profile | GitHub: email search, public profile, languages, repository count | none (`GITHUB_TOKEN` raises rate limits) | yes |
+| 2 | profile | GitHub: email search, public profile, languages, repository count | none (`GITHUB_TOKEN` raises rate limits) | yes, if the ceiling is at least 2 |
 | 3 | enriched | Tabstack company extract (`/v1/extract/json`) | `TABSTACK_API_KEY` | yes, if key is set, for company domains |
 | 4 | person | Hunter person enrichment (`/v2/people/find`) | `HUNTER_API_KEY` | yes, if key is set |
 | 5 | deep | SixtyFour people intelligence | `SIXTYFOUR_API_KEY` | only with `--deep` (see [Acceptance](#acceptance-for-sixtyfour)) |
@@ -140,11 +140,11 @@ To run with no vendor spend, leave `HUNTER_API_KEY`, `TABSTACK_API_KEY` and `SIX
 3. Either `DEV_TRACE_ALLOW_DEEP` is set to `1`, `true`, `yes` or `on` (in any case), or the run is interactive and the person confirms the prompt with `y` or `yes`. The prompt only appears when stdin and stderr are both terminals.
 4. The domain is not on the disposable list, and it has an MX record.
 
-If the key is set but acceptance is missing, or the address fails the domain check, no SixtyFour request is made. The reason is recorded in `meta.errors`.
+If you pass `--deep` without the key or acceptance, or the address fails the domain check, no SixtyFour request is made. The reason is recorded in `meta.errors`.
 
 Once the request is made, the engine submits a people-intelligence job and polls its status every 10 seconds, for up to 12 minutes. The job receives the address and any name, title, company, location and LinkedIn URL already found. The `--tier` flag sets the research depth.
 
-`--max-depth` does not block depth 5. Setting `--max-depth 0` with `--deep` still runs SixtyFour if the conditions above hold. Without a SixtyFour key, `--deep` does nothing and records nothing.
+`--max-depth` does not block depth 5. Setting `--max-depth 0` with `--deep` still runs SixtyFour if the conditions above hold.
 
 ## Keys
 
@@ -191,7 +191,7 @@ node scripts/dev-trace.mjs <email> [options]
   - `probable` when an identity was found from Gravatar, GitHub, Hunter person enrichment or SixtyFour, and Hunter did not confirm the address.
   - `unverified_candidates` otherwise.
 - `verification` holds Hunter's status, result and score when Hunter responds.
-- `errors` and `rate_limited` appear only when something failed. A failed layer never stops the run.
+- `errors` lists recorded provider failures (for example, a GitHub HTTP 503) and explicit skips such as `--deep` without a key. `rate_limited` lists providers that reported throttling. Empty lists are omitted; a provider failure does not stop the waterfall.
 - `bio_sources` lists the URLs the Tabstack bio cites.
 - `generated_at` is the run's timestamp.
 
@@ -232,9 +232,9 @@ Any agent that can run a shell command can run the engine. Claude Code reads `SK
 
 The engine needs no `.env` file when keys come from the environment. Set the keys however your platform injects secrets.
 
-- **SixtyFour needs acceptance.** Without `DEV_TRACE_ALLOW_DEEP` or an interactive confirmation, `--deep` is refused and the refusal is recorded in `meta.errors`. Setting `DEV_TRACE_ALLOW_DEEP=1` in an environment accepts the SixtyFour cost for every run in that environment.
+- **SixtyFour needs a key and acceptance.** If the key is missing or the cost has not been accepted, `--deep` is skipped and the reason is recorded in `meta.errors`. Setting `DEV_TRACE_ALLOW_DEEP=1` in an environment accepts the SixtyFour cost for every run in that environment.
 - **Cap the default depth.** `DEV_TRACE_MAX_DEPTH=2` stops the numbered layers at depth 2, so Tabstack company extract and Hunter person enrichment do not run. Hunter verification still runs at depth 1 when its key is set. The Tabstack bio is not limited by this setting, so use `--no-bio` or unset `TABSTACK_API_KEY` to stop it.
-- **Output** goes to stdout unless you pass `--json <path>`. Provider failures appear in `meta`.
+- **Output** goes to stdout unless you pass `--json <path>`. See `meta.errors` and `meta.rate_limited` for recorded provider failures, skips, and rate limits.
 - **Runtime** needs Node 18 or newer.
 
 ## How it differs from dev-trace

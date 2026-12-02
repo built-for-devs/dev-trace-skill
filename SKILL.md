@@ -26,18 +26,18 @@ node scripts/dev-trace.mjs <email> [--pretty] [--json <path>] [--max-depth N] [-
 | Depth | Layer | Source | Key | Runs |
 |---|---|---|---|---|
 | 0 | validate | syntax + MX + disposable | none | always, free |
-| 1 | surface | Gravatar + domain scrape | none | always, free |
+| 1 | surface | Gravatar + domain scrape | none | if the depth ceiling is at least 1, free |
 | 1 | verify | Hunter email verification | `HUNTER_API_KEY` | if key |
-| 2 | profile | GitHub identity + ICP basics | `GITHUB_TOKEN` (recommended) | always, free |
+| 2 | profile | GitHub identity + ICP basics | `GITHUB_TOKEN` (recommended) | if the depth ceiling is at least 2, free |
 | 3 | enriched | Tabstack web/company | `TABSTACK_API_KEY` | if key |
 | 4 | deep | Hunter person enrichment | `HUNTER_API_KEY` | if key |
 | 5 | deepest | SixtyFour people-intelligence (LinkedIn search) | `SIXTYFOUR_API_KEY` | only with `--deep` |
 
-`HUNTER_API_KEY` unlocks both verification (depth 1, 0.5 credits/call) and person enrichment (depth 4, 0.2 credits/call)—note verify costs *more* than enrichment. Depth 5 (SixtyFour) is the opt-in deep dive: it runs only with `--deep`, takes minutes (async web research), and anchors on the **email itself** plus any name/company/LinkedIn found upstream. It skips only for disposable or undeliverable emails (logged in `meta`).
+`HUNTER_API_KEY` unlocks both verification (depth 1, 0.5 credits/call) and person enrichment (depth 4, 0.2 credits/call)—note verify costs *more* than enrichment. Depth 5 (SixtyFour) is the opt-in deep dive: it takes minutes (async web research) and anchors on the **email itself** plus any name/company/LinkedIn found upstream. When `--deep` is requested, a missing key, missing acceptance, disposable domain, or missing MX record skips the layer and is recorded in `meta.errors`.
 
 ## Keys
 
-Copy `.env.example` to `.env` in this skill directory and add whatever keys you have (the engine reads `.env` from the skill root or `scripts/`). All are optional; the validate, surface, and GitHub layers run with none. A layer whose key is absent is silently skipped. Keys are never bundled with the skill (`.env` is gitignored).
+Copy `.env.example` to `.env` in this skill directory and add whatever keys you have (the engine reads `.env` from the skill root or `scripts/`). All are optional; the validate, surface, and GitHub layers run with none when the depth ceiling allows them. Missing keys skip optional layers; a missing SixtyFour key is logged if you requested `--deep`. Keys are never bundled with the skill (`.env` is gitignored).
 
 ## Cost & usage policy (for the agent)
 
@@ -87,7 +87,7 @@ When relaying results: report which depths ran (`meta.depths_run`) and which key
 
 - Every field is wrapped with `value`, `confidence` (0–1), `sources`, and `conflict` (null, or the competing value when layers disagree).
 - `meta.match_status`: `verified` (confirmed identity + deliverable), `probable` (identity found, unconfirmed), `unverified_candidates` (below threshold).
-- Failed or rate-limited layers are recorded in `meta.errors` / `meta.rate_limited`; the waterfall never aborts on one layer.
+- See `meta.errors` for recorded provider failures and explicit skips, and `meta.rate_limited` for throttling. A provider failure does not stop the waterfall.
 
 ## Notes
 
