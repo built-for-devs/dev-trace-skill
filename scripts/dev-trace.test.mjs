@@ -6,9 +6,9 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 const stub = `
-  const [script, fixtures, ...args] = process.argv.slice(1);
+  const [script, fixtures, mx, ...args] = process.argv.slice(1);
   process.argv = [process.execPath, script, ...args];
-  require('node:dns/promises').resolveMx = async () => [{ exchange: 'mx.example.invalid', priority: 0 }];
+  require('node:dns/promises').resolveMx = async () => JSON.parse(mx);
   require('node:module').syncBuiltinESMExports();
   const responses = JSON.parse(fixtures);
   globalThis.fetch = async (input) => {
@@ -24,7 +24,7 @@ const stub = `
   import(require('node:url').pathToFileURL(script));
 `;
 
-function runTrace(args, { responses, env } = {}) {
+function runTrace(args, { responses, env, mx = [{ exchange: 'mx.example.invalid', priority: 0 }] } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'dev-trace-test-'));
   try {
     const script = join(root, 'dev-trace.mjs');
@@ -35,7 +35,7 @@ function runTrace(args, { responses, env } = {}) {
       '/search/users': [200, { items: [] }],
       ...responses,
     });
-    const result = spawnSync(process.execPath, ['-e', stub, script, fixtures, 'fixture@example.invalid', ...args], {
+    const result = spawnSync(process.execPath, ['-e', stub, script, fixtures, JSON.stringify(mx), 'fixture@example.invalid', ...args], {
       encoding: 'utf8',
       env: { SystemRoot: process.env.SystemRoot || '', ...env },
       timeout: 5000,
@@ -63,10 +63,20 @@ test('records GitHub search and profile HTTP failures without stopping the trace
 });
 
 test('keeps GitHub rate limits separate from other HTTP failures', () => {
-  const { meta } = runTrace(['--max-depth', '2'], { responses: { '/search/users': [429, {}] } });
-  assert.deepEqual(meta.rate_limited, ['github']);
-  assert.equal(meta.errors, undefined);
-  assert.deepEqual(meta.depths_run, [0, 1, 2]);
+  const found = { '/search/users': [200, { items: [{ login: 'fixture' }] }] };
+  for (const status of [403, 429]) {
+    for (const responses of [
+      { '/search/users': [status, {}] },
+      { ...found, '/users/fixture': [status, { message: 'rate limited' }] },
+    ]) {
+      const { meta, profile } = runTrace(['--max-depth', '2'], { responses });
+      assert.deepEqual(meta.rate_limited, ['github']);
+      assert.equal(meta.errors, undefined);
+      assert.deepEqual(meta.depths_run, [0, 1, 2]);
+      assert.deepEqual(profile, {});
+      assert.equal(meta.match_status, 'unverified_candidates');
+    }
+  }
 });
 
 test('reports a missing SixtyFour key only when --deep is requested', () => {
@@ -84,4 +94,18 @@ test('a SixtyFour key still requires acceptance before any request', () => {
   const { meta } = runTrace(['--max-depth', '0', '--deep'], { env: { SIXTYFOUR_API_KEY: 'fixture' } });
   assert.match(meta.errors[0], /needs acceptance/);
   assert.deepEqual(meta.depths_run, [0]);
+});
+
+test('an accepted SixtyFour run makes no request when the domain has no MX record', () => {
+  const { meta } = runTrace(['--max-depth', '0', '--deep'], {
+    env: { SIXTYFOUR_API_KEY: 'fixture', DEV_TRACE_ALLOW_DEEP: '1' },
+    mx: [],
+  });
+  assert.deepEqual(meta.errors, ['sixtyfour: skipped, email is disposable or has no MX']);
+});
+
+test('DEV_TRACE_MAX_DEPTH caps the waterfall and --max-depth overrides it', () => {
+  const env = { DEV_TRACE_MAX_DEPTH: '1' };
+  assert.deepEqual(runTrace([], { env }).meta.depths_run, [0, 1]);
+  assert.deepEqual(runTrace(['--max-depth', '2'], { env }).meta.depths_run, [0, 1, 2]);
 });
