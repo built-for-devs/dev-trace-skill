@@ -16,7 +16,7 @@ Relay the JSON to the user. Report which layers ran (`meta.depths_run`) and whic
 
 ## Keys
 
-Optional, read from `.env` (skill root or `scripts/`). The free layers (validate, surface, GitHub) run with none. See `.env.example`.
+Optional, read from `.env` (skill root or `scripts/`). The free layers (validate, surface, GitHub) run with none when the depth ceiling allows them. See `.env.example`.
 
 ## Cost & usage policy
 
@@ -30,7 +30,7 @@ Policy: default to the free + cheap layers. For a no-charge run, leave `HUNTER_A
 
 **SixtyFour (`--deep`) is expensive and rate-limited** (~$4.80 per `medium` pull, ~5/month on the entry plan). Never run `--deep` to "be thorough"—only on a genuinely high-value target, only after cheaper layers came up short, and **confirm with the user before spending a pull**. Default `--tier low`; don't raise the tier or `--bio-mode` unprompted.
 
-**Enforced for autonomous use:** `--deep` will not run unless a human accepted the cost, via `DEV_TRACE_ALLOW_DEEP=1` in the environment or an interactive confirmation. Without that, passing `--deep` is skipped and logged in `meta.errors`, with zero SixtyFour spend. Set `DEV_TRACE_MAX_DEPTH=N` to cap the default depth for a headless agent (the `--max-depth` flag still overrides per call). Keys are read from the environment, so no `.env` file is needed in a container.
+**Enforced for autonomous use:** `--deep` requires `SIXTYFOUR_API_KEY`, a non-disposable domain with an MX record, and human acceptance via `DEV_TRACE_ALLOW_DEEP=1` in the environment or an interactive confirmation. If any requirement is missing, `--deep` is skipped and the reason is logged in `meta.errors`, with zero SixtyFour spend. Set `DEV_TRACE_MAX_DEPTH=N` to cap the default depth for a headless agent (the `--max-depth` flag still overrides per call). Keys are read from the environment, so no `.env` file is needed in a container.
 
 ## Output
 

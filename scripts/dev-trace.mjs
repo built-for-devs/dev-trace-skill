@@ -175,7 +175,7 @@ async function depth0() {
   meta.depths_run.push(0);
 }
 
-// ---- depth 1: surface (free, always) ----
+// ---- depth 1: surface (free) ----
 async function depth1Surface() {
   // Gravatar
   try {
@@ -252,18 +252,19 @@ async function depth2() {
       'X-GitHub-Api-Version': '2026-03-10',
     };
     if (GH_TOKEN) headers.Authorization = `Bearer ${GH_TOKEN}`;
-    const search = await http(
-      `https://api.github.com/search/users?q=${encodeURIComponent(email)}+in:email`,
-      { headers },
-    );
-    if (search.status === 403 || search.status === 429) {
-      meta.rate_limited.push('github');
-      meta.depths_run.push(2);
-      return;
-    }
-    const login = search.json?.items?.[0]?.login;
+    const githubJSON = async (path) => {
+      const res = await http(`https://api.github.com${path}`, { headers });
+      if (res.status === 403 || res.status === 429) {
+        meta.rate_limited.push('github');
+        return null;
+      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json;
+    };
+    const search = await githubJSON(`/search/users?q=${encodeURIComponent(email)}+in:email`);
+    const login = search?.items?.[0]?.login;
     if (login) {
-      const u = (await http(`https://api.github.com/users/${login}`, { headers })).json;
+      const u = await githubJSON(`/users/${login}`);
       if (u) {
         addField('github_login', u.login, 0.85, 'github');
         if (u.login) addField('social_github', `https://github.com/${u.login}`, 0.9, 'github');
@@ -399,7 +400,11 @@ async function deepAllowed() {
 }
 
 async function depth5() {
-  if (!SIXTYFOUR || !DEEP) return;
+  if (!DEEP) return;
+  if (!SIXTYFOUR) {
+    meta.errors.push('sixtyfour: skipped, SIXTYFOUR_API_KEY is not set');
+    return;
+  }
   if (!(await deepAllowed())) {
     meta.errors.push(
       'sixtyfour: skipped, deep enrichment needs acceptance (set DEV_TRACE_ALLOW_DEEP=1 or confirm interactively)',

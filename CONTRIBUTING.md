@@ -12,10 +12,11 @@ Thanks for helping. Dev Trace is one engine, `scripts/dev-trace.mjs`, plus the s
 
 ## Checks
 
-There is no test suite yet. Before you open a pull request:
+Before you open a pull request:
 
 ```bash
 node --check scripts/dev-trace.mjs
+node --test
 node scripts/dev-trace.mjs no-such-person@example.invalid --pretty
 ```
 
