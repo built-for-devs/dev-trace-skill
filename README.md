@@ -261,10 +261,11 @@ The Hunter request shapes match Hunter's published API. The Tabstack and SixtyFo
 
 ## Development
 
-There is no install step, no dependency and no test suite. Before you change the engine, check its syntax and run a no-key lookup:
+There is no install step and no dependency. Before you open a pull request, check the engine's syntax, run the tests and run a no-key lookup. The tests stub DNS and `fetch`, so they need no network and no keys:
 
 ```bash
 node --check scripts/dev-trace.mjs
+node --test
 node scripts/dev-trace.mjs no-such-person@example.invalid --pretty
 ```
 
@@ -272,6 +273,7 @@ Layout:
 
 ```
 scripts/dev-trace.mjs          the engine: waterfall, merge rules, paid layers
+scripts/dev-trace.test.mjs     tests, with DNS and fetch stubbed
 scripts/disposable-domains.txt disposable-address domains (depth 0)
 scripts/free-providers.txt     free-mail domains (skipped for company lookups)
 SKILL.md                       skill description for Claude Code
